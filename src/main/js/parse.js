@@ -1699,7 +1699,7 @@ let rewriteIntrinsics = ast => {
 		: id === 'app' && lhs.id === 'dot' && ['filter', 'flatMap', 'map', 'reduce',].includes(lhs.field) ?
 			_app(_var(`$${lhs.field}`), _pair(rewriteIntrinsics_(lhs.expr), rewriteIntrinsics_(rhs)))
 		: id === 'app' && lhs.id === 'dot' && lhs.expr.id === 'var' && lhs.expr.vn === 'Object' && ['groupBy',].includes(lhs.field) ?
-			_app(_var(`$${lhs.field}`), rewriteIntrinsics(rhs))
+			_app(_var(`$${lhs.field}`), rewriteIntrinsics_(rhs))
 		:
 			rewrite(rewriteIntrinsics_, ast);
 	};
