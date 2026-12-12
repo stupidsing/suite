@@ -6,8 +6,8 @@
 // [a, b,] is an array.
 // [a, b] is a tuple.
 
-let __id = x => x;
-let assumeAny = __id;
+let __fake = x => x;
+let assumeAny = __fake;
 
 let assumeList = v => {
 	let list = assumeAny(v);
@@ -21,17 +21,15 @@ let assumeObject = v => {
 	return object;
 };
 
-let fake = __id;
-
 let ascii = s => s.charCodeAt(0);
 let stringify = json => JSON.stringify(json, undefined, '  ');
 
 let error = message => { throw new Error(message); };
 let get0 = tuple => { let [a, b] = tuple; return a; };
 let get1 = tuple => { let [a, b] = tuple; return b; };
-let seti = (m, k, v) => { (0 <= k); fake(m)[fake(k)] = v; return v; };
-let getp = (m, k) => { (k !== ''); return fake(m)[fake(k)]; };
-let setp = (m, k, v) => { (k !== ''); fake(m)[fake(k)] = v; return v; };
+let seti = (m, k, v) => { (0 <= k); __fake(m)[__fake(k)] = v; return v; };
+let getp = (m, k) => { (k !== ''); return __fake(m)[__fake(k)]; };
+let setp = (m, k, v) => { (k !== ''); __fake(m)[__fake(k)] = v; return v; };
 
 let ll = function() {
 	let empty = () => undefined;
@@ -1764,10 +1762,10 @@ let rewriteIntrinsics = ast => {
 		}
 	`)), ast))
 	.map(ast => _let(_var('_tmp_getp'), rewriteBind_(parser.parse(`
-		(m, k) => { (k !== ''); return _tmp_fake(m)[_tmp_fake(k)]; }
+		(m, k) => { (k !== ''); return __tmp_id(m)[__tmp_id(k)]; }
 	`)), ast))
 	.map(ast => _let(_var('_tmp_setp'), rewriteBind_(parser.parse(`
-		(m, k, v) => { (k !== ''); _tmp_fake(m)[_tmp_fake(k)] = v; return v; }
+		(m, k, v) => { (k !== ''); __tmp_id(m)[__tmp_id(k)] = v; return v; }
 	`)), ast))
 	.map(ast => _let(_var('_tmp_fake'), rewriteBind_(parser.parse(`
 		__tmp_id
@@ -2513,7 +2511,7 @@ let interpret = opcodes => {
 			let value = rpop();
 			let index = rpop();
 			let array = rpop();
-			fake(array)[fake(index)] = value;
+			__fake(array)[__fake(index)] = value;
 		}()
 		: id === 'assign-ref' ? function() {
 			let value = rpop();
