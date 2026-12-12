@@ -1158,9 +1158,9 @@ let typesModule = () => {
 		})
 		: id === 'div' ?
 			inferMathOp
-		: id === 'dot' ? (({ expr, field }) =>
-			inferDot(ast, infer(expr), field)
-		)
+		: id === 'dot' ? (({ expr, field }) => !field.startsWith('__')
+			? inferDot(ast, infer(expr), field)
+			: newRef())
 		: id === 'eq_' ?
 			inferEqOp
 		: id === 'fmt' ? (() =>
@@ -1762,15 +1762,12 @@ let rewriteIntrinsics = ast => {
 		}
 	`)), ast))
 	.map(ast => _let(_var('_tmp_getp'), rewriteBind_(parser.parse(`
-		(m, k) => { (k !== ''); return __tmp_id(m)[__tmp_id(k)]; }
+		(m, k) => { (k !== ''); return __tmp_fake(m)[__tmp_fake(k)]; }
 	`)), ast))
 	.map(ast => _let(_var('_tmp_setp'), rewriteBind_(parser.parse(`
-		(m, k, v) => { (k !== ''); __tmp_id(m)[__tmp_id(k)] = v; return v; }
+		(m, k, v) => { (k !== ''); __tmp_fake(m)[__tmp_fake(k)] = v; return v; }
 	`)), ast))
-	.map(ast => _let(_var('_tmp_fake'), rewriteBind_(parser.parse(`
-		__tmp_id
-	`)), ast))
-	.map(ast => _let(_var('__tmp_id'), rewriteBind_(parser.parse(`
+	.map(ast => _let(_var('__tmp_fake'), rewriteBind_(parser.parse(`
 		x => x
 	`)), ast))
 	[0];
