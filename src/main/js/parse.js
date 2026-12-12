@@ -1770,9 +1770,9 @@ let rewriteIntrinsics = ast => {
 		(m, k, v) => { (k !== ''); _tmp_fake(m)[_tmp_fake(k)] = v; return v; }
 	`)), ast))
 	.map(ast => _let(_var('_tmp_fake'), rewriteBind_(parser.parse(`
-		_tmp_id
+		__tmp_id
 	`)), ast))
-	.map(ast => _let(_var('_tmp_id'), rewriteBind_(parser.parse(`
+	.map(ast => _let(_var('__tmp_id'), rewriteBind_(parser.parse(`
 		x => x
 	`)), ast))
 	[0];
