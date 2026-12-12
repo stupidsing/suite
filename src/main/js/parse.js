@@ -162,12 +162,12 @@ let _nil = { id: 'nil' };
 let _not = expr => ({ id: 'not', expr });
 let _num = i => ({ id: 'num', i });
 let _pair = (lhs, rhs) => ({ id: 'pair', lhs, rhs });
-let _pget = (expr, i) => ({ id: 'pget', expr, i });
+let _pget = (expr, index) => ({ id: 'pget', expr, index });
 let _ref = expr => ({ id: 'ref', expr });
 let _segment = opcodes => ({ id: 'segment', opcodes });
 let _str = v => ({ id: 'str', v });
 let _struct = kvs => ({ id: 'struct', kvs });
-let _tget = (expr, i) => ({ id: 'tget', expr, i });
+let _tget = (expr, index, tuplen) => ({ id: 'tget', expr, index, tuplen });
 let _throw = expr => ({ id: 'throw', expr });
 let _try = (lhs, rhs) => ({ id: 'try', lhs, rhs });
 let _tuple = values => ({ id: 'tuple', values });
@@ -607,14 +607,14 @@ let rewrite = (rf, ast) => {
 	: id === 'num' ? (({ i }) => ast)
 	: id === 'or_' ? (({ lhs, rhs }) => ({ id, lhs: rf(lhs), rhs: rf(rhs) }))
 	: id === 'pair' ? (({ lhs, rhs }) => ({ id, lhs: rf(lhs), rhs: rf(rhs) }))
-	: id === 'pget' ? (({ expr, i }) => ({ id, expr: rf(expr), i }))
+	: id === 'pget' ? (({ expr, index }) => ({ id, expr: rf(expr), index }))
 	: id === 'pos' ? (({ expr }) => ({ id, expr: rf(expr) }))
 	: id === 'ref' ? (({ expr }) => ({ id, expr: rf(expr) }))
 	: id === 'segment' ? (({ opcodes }) => ast)
 	: id === 'str' ? (({ v }) => ast)
 	: id === 'struct' ? (({ kvs }) => ({ id, kvs: kvs.map(({ key, value }) => ({ key, value: rf(value) })) }))
 	: id === 'sub' ? (({ lhs, rhs }) => ({ id, lhs: rf(lhs), rhs: rf(rhs) }))
-	: id === 'tget' ? (({ expr, i }) => ({ id, expr: rf(expr), i }))
+	: id === 'tget' ? (({ expr, index, tuplen }) => ({ id, expr: rf(expr), index, tuplen }))
 	: id === 'throw' ? (({ expr }) => ({ id, expr: rf(expr) }))
 	: id === 'try' ? (({ lhs, rhs }) => ({ id, lhs: rf(lhs), rhs: rf(rhs) }))
 	: id === 'tuple' ? (({ values }) => ({ id, values: values.map(rf) }))
@@ -736,7 +736,7 @@ let formatModule = () => {
 		: id === 'num' ? (({ i }) => `${i}`)
 		: id === 'or_' ? (({ lhs, rhs }) => `${fm(lhs)} || ${fmt(rhs)}`)
 		: id === 'pair' ? (({ lhs, rhs }) => `${fm(lhs)}, ${fmt(rhs)}`)
-		: id === 'pget' ? (({ expr, i }) => `${fmt(expr)}[${i}]`)
+		: id === 'pget' ? (({ expr, index }) => `${fmt(expr)}[${index}]`)
 		: id === 'pos' ? (({ expr }) => `+ ${fmt(expr)}`)
 		: id === 'ref' ? (({ expr }) => `&${fmt(expr)}`)
 		: id === 'segment' ? (({ opcodes }) => `<<${stringify(opcodes)}>>`)
@@ -748,7 +748,7 @@ let formatModule = () => {
 			return s !== '' ? `{ ${s} }` : '{}';
 		})
 		: id === 'sub' ? (({ lhs, rhs }) => `${fmt(lhs)} - ${fm(rhs)}`)
-		: id === 'tget' ? (({ expr, i }) => `${fmt(expr)}[${i}]`)
+		: id === 'tget' ? (({ expr, index, tuplen }) => `${fmt(expr)}[${index}]`)
 		: id === 'tuple' ? (({ values }) => `[${values.map(fm).join(', ')}]`)
 		: id === 'typeof' ? (({ expr }) => `typeof ${fmt(expr)}`)
 		: id === 'undefined' ? (({}) => `${id}`)
@@ -803,8 +803,6 @@ let typesModule = () => {
 			: typeof v === 'object' ? (false ? undefined
 				: ll.isEmpty(listv) ?
 					''
-				: v.t === undefined && ll.isNotEmpty(listv) && assumeList(listv).length === 2 ?
-					`${dump_(vs_, ll.head(listv))}:${dump_(vs_, assumeObject(ll.tail(listv)))}`
 				: function() {
 					let t = v.t;
 					let join = Object
@@ -1201,6 +1199,16 @@ let typesModule = () => {
 			let te = inferType(vts1, true, expr);
 			return tyLambdaOf(tb, tyPromiseOf(te));
 		})
+		: id === 'lambda-capture' ? (({ capture, bindCapture, bind, expr }) => {
+			let vts1 = bindTypes(vts, bind);
+			let vts2 = bindTypes(vts1, bindCapture);
+			let tc = inferType(vts, false, capture);
+			let tbc = inferType(vts2, false, bindCapture);
+			doBind(ast, tc, tbc);
+			let tb = inferType(vts2, false, bind);
+			let te = inferType(vts2, false, expr);
+			return tyLambdaOf(tb, te);
+		})
 		: id === 'le_' ?
 			inferCmpOp
 		: id === 'let' ? (({ bind, value, expr }) => {
@@ -1259,11 +1267,11 @@ let typesModule = () => {
 		: id === 'pair' ? (({ lhs, rhs }) =>
 			tyPairOf(infer(lhs), infer(rhs))
 		)
-		: id === 'pget' ? (({ expr, i }) => {
+		: id === 'pget' ? (({ expr, index }) => {
 			let tl = newRef();
 			let tr = newRef();
 			doBind(ast, infer(expr), tyPairOf(tl, tr));
-			return i === 0 ? tl : tr;
+			return index === 0 ? tl : tr;
 		})
 		: id === 'pos' ? (({ expr }) => {
 			doBind(ast, infer(expr), tyNumber);
@@ -1294,14 +1302,13 @@ let typesModule = () => {
 		})
 		: id === 'sub' ?
 			inferMathOp
-		: id === 'tget' ? (({ expr, i }) => {
+		: id === 'tget' ? (({ expr, index, tuplen }) => {
 			let ts = vec.empty;
-			while (0 < i) {
-				ts = vec.cons(newRef(), ts);
-				i = i - 1;
-			};
 			let ti = newRef();
-			doBind(ast, infer(expr), tyTupleOf(vec.cons(ti, ts)));
+				for (let i = 0; i < tuplen; i = i + 1) {
+				ts = vec.cons(i !== index ? newRef() : ti, ts);
+			};
+			doBind(ast, infer(expr), tyTupleOf(ts));
 			return ti;
 		})
 		: id === 'throw' ? (({}) =>
@@ -1568,9 +1575,14 @@ let rewriteBind = () => {
 			})
 			: id === 'tuple' ? (({ values }) => {
 				let v = _var(newDummy());
-				let indices = gen(values.length);
+				let tuplen = values.length;
+				let indices = gen(tuplen);
 				return _let(v, value, indices.reduce(
-					(expr, i) => ifBind(values[i], id !== value.id ? _tget(v, i) : value.values[i], expr, else_),
+					(expr, index) => ifBind(
+						values[index],
+						id !== value.id ? _tget(v, index, tuplen) : value.values[index],
+						expr,
+						else_),
 					then));
 			})
 			: id === 'var' ? (({ vn }) =>
@@ -1964,11 +1976,11 @@ evaluate = vvs => {
 				return ev_(expr);
 			}()
 			: bind.id === 'pget' ? function() {
-				ev_(bind.expr)[bind.i] = ev_(value);
+				ev_(bind.expr)[bind.index] = ev_(value);
 				return ev_(expr);
 			}()
 			: bind.id === 'tget' ? function() {
-				ev_(bind.expr)[bind.i] = ev_(value);
+				ev_(bind.expr)[bind.index] = ev_(value);
 				return ev_(expr);
 			}()
 			: bind.id === 'var' ? function() {
@@ -2042,7 +2054,7 @@ evaluate = vvs => {
 		: id === 'num' ? (({ i }) => i)
 		: id === 'or_' ? (({ lhs, rhs }) => assumeAny(ev_(lhs) || ev_(rhs)))
 		: id === 'pair' ? (({ lhs, rhs }) => assumeAny([ev_(lhs), ev_(rhs), pairTag]))
-		: id === 'pget' ? (({ expr, i }) => ev_(expr)[i])
+		: id === 'pget' ? (({ expr, index }) => ev_(expr)[index])
 		: id === 'pos' ? (({ expr }) => assumeAny(+ev_(expr)))
 		: id === 'ref' ? (({ expr }) =>
 			expr.id === 'var' ? assumeAny({ vv: ll.find(vvs, ([k_, v]) => k_ === expr.vn) })
@@ -2056,7 +2068,7 @@ evaluate = vvs => {
 			return struct;
 		})))
 		: id === 'sub' ? (({ lhs, rhs }) => assumeAny(ev_(lhs) - ev_(rhs)))
-		: id === 'tget' ? (({ expr, i }) => ev_(expr)[i])
+		: id === 'tget' ? (({ expr, index, tuplen }) => ev_(expr)[index])
 		: id === 'throw' ? (({ expr }) => { throw ev_(expr); })
 		: id === 'try' ? (({ lhs, rhs }) => {
 			let result;
@@ -2132,12 +2144,12 @@ generate = ast => {
 		: bind.id === 'pget' ? [
 			...generate(bind.expr),
 			...generate(value),
-			{ id: 'pair-set', i: bind.i },
+			{ id: 'pair-set', index: bind.index },
 			...generate(expr),
 		]
 		: bind.id === 'tget' ? [
 			...generate(bind.expr),
-			{ id: 'num', i: bind.i },
+			{ id: 'num', i: bind.index },
 			...generate(value),
 			{ id: 'tuple-set' },
 			...generate(expr),
@@ -2338,9 +2350,9 @@ generate = ast => {
 	)
 	: id === 'pair' ?
 		generateBinOp
-	: id === 'pget' ? (({ expr, i }) => [
+	: id === 'pget' ? (({ expr, index }) => [
 		...generate(expr),
-		{ id: 'num', i },
+		{ id: 'num', i: index },
 		{ id: 'pair-get' },
 	])
 	: id === 'pos' ?
@@ -2362,9 +2374,9 @@ generate = ast => {
 	])
 	: id === 'sub' ?
 		generateBinOp
-	: id === 'tget' ? (({ expr, i }) => [
+	: id === 'tget' ? (({ expr, index, tuplen }) => [
 		...generate(expr),
-		{ id: 'num', i },
+		{ id: 'num', i: index },
 		{ id: 'tuple-get' },
 	])
 	: id === 'throw' ?
@@ -2500,9 +2512,9 @@ let interpret = opcodes => {
 			fpush([parameter]);
 		}()
 		: id === 'array-get' ? function() {
-			let i = rpop();
+			let index = rpop();
 			let array = rpop();
-			rpush(array[i]);
+			rpush(array[index]);
 		}()
 		: id === 'array-set' ? function() {
 			let value = rpop();
@@ -2609,9 +2621,9 @@ let interpret = opcodes => {
 		: id === 'pair' ?
 			interpretBinOp((a, b) => [a, b])
 		: id === 'pair-get' ? function() {
-			let i = rpop();
+			let index = rpop();
 			let pair = rpop();
-			rpush(pair[i]);
+			rpush(pair[index]);
 		}()
 		: id === 'pair-left' ?
 			rpush(rpop()[0])
@@ -2620,7 +2632,7 @@ let interpret = opcodes => {
 		: id === 'pair-set' ? function() {
 			let value = rpop();
 			let pair = rpop();
-			seti(pair, opcode.i, value);
+			seti(pair, opcode.index, value);
 		}()
 		: id === 'pos' ?
 			rpush(+rpop())
@@ -2752,9 +2764,9 @@ let interpret = opcodes => {
 			return undefined;
 		}()
 		: id === 'tuple-get' ? function() {
-			let i = rpop();
+			let index = rpop();
 			let tuple = rpop();
-			rpush(tuple[i]);
+			rpush(tuple[index]);
 		}()
 		: id === 'tuple-set' ? function() {
 			let value = rpop();
@@ -2889,6 +2901,7 @@ return actual === expect
 		let pp;
 		let pr;
 		let pg;
+		let pi;
 
 		let input = () => arg === undefined || arg === '-'
 			? require('fs').readFileSync(0, 'utf8')
@@ -2903,6 +2916,7 @@ return actual === expect
 		let ast1 = () => { pr = pr ?? processRewrite(ast0()); return pr.ast; };
 		let opcodes = () => { pg = pg ?? processGenerate(ast1()); return pg; };
 		let type = () => { pp = pp ?? parseAstType(program()); return pp.type; };
+		let type1 = () => { pi = pi ?? types.infer(ast1()); return pi; };
 
 		env.AST
 			? console.error(`ast :: ${stringify(ast1())}`)
@@ -2941,6 +2955,10 @@ return actual === expect
 
 		env.TYPE
 			? console.error(`type :: ${types.dump(type())}`)
+			: undefined;
+
+		env.TYPE1
+			? console.error(`type :: ${types.dump(type1())}`)
 			: undefined;
 
 		env.VERBOSE && function() {
