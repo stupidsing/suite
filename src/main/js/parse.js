@@ -1187,8 +1187,8 @@ let typesModule = () => {
 		})
 		: id === 'index' ? (({ lhs, rhs }) => {
 			let t = newRef();
-			doBind(ast, infer(rhs), tyNumber);
 			doBind(ast, infer(lhs), tyArrayOf(t));
+			doBind(ast, infer(rhs), tyNumber);
 			return t;
 		})
 		: id === 'lambda' ? (({ bind, expr }) => {
@@ -1736,9 +1736,9 @@ let rewriteIntrinsics = ast => {
 			for (let i = 0; i < es.length; i = i + 1) {
 				let e = es[i];
 				let k = f(e);
-				let list = out[k] ?? [];
+				let list = _tmp_getp(out, k) ?? [];
 				list.push(e);
-				out[k] = list;
+				_tmp_setp(out, k, list);
 			};
 			return out;
 		}
@@ -1762,6 +1762,18 @@ let rewriteIntrinsics = ast => {
 			};
 			return r;
 		}
+	`)), ast))
+	.map(ast => _let(_var('_tmp_getp'), rewriteBind_(parser.parse(`
+		(m, k) => { (k !== ''); return _tmp_fake(m)[_tmp_fake(k)]; }
+	`)), ast))
+	.map(ast => _let(_var('_tmp_setp'), rewriteBind_(parser.parse(`
+		(m, k, v) => { (k !== ''); _tmp_fake(m)[_tmp_fake(k)] = v; return v; }
+	`)), ast))
+	.map(ast => _let(_var('_tmp_fake'), rewriteBind_(parser.parse(`
+		_tmp_id
+	`)), ast))
+	.map(ast => _let(_var('_tmp_id'), rewriteBind_(parser.parse(`
+		x => x
 	`)), ast))
 	[0];
 };
