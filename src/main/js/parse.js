@@ -1213,20 +1213,18 @@ let typesModule = () => {
 			inferCmpOp
 		: id === 'let' ? (({ bind, value, expr }) => {
 			let vts1 = bindTypes(vts, bind);
-			return function() {
-				let tb = inferType(vts1, false, bind);
-				let tv;
-				try {
-					tv = bind.id !== 'var' || !bind.vn.startsWith('__')
-						? infer(value)
-						: tyLambdaOf(newRef(), newRef());
-				} catch (e) {
-					e.message = `in value clause of ${format(bind)}\n${e.message}`;
-					throw e;
-				};
-				unify(_let(bind, value, undefined), tb, tv);
-				return inferType(vts1, isAsync, expr);
-			}();
+			let tb = inferType(vts1, false, bind);
+			let tv;
+			try {
+				tv = bind.id !== 'var' || !bind.vn.startsWith('__')
+					? infer(value)
+					: tyLambdaOf(newRef(), newRef());
+			} catch (e) {
+				e.message = `in value clause of ${format(bind)}\n${e.message}`;
+				throw e;
+			};
+			unify(_let(bind, value, undefined), tb, tv);
+			return inferType(vts1, isAsync, expr);
 		})
 		: id === 'lt_' ?
 			inferCmpOp
@@ -1545,7 +1543,7 @@ let rewriteBind = () => {
 			: id === 'cons' ? (({ lhs, rhs }) => {
 				let v = _var(newDummy());
 				return id !== value.id
-					?  _let(v, value, ifBind(lhs, _index(v, _num(0)), ifBind(rhs, _app(_dot(v, 'slice'), _num(1)), then, else_), else_))
+					? _let(v, value, ifBind(lhs, _index(v, _num(0)), ifBind(rhs, _app(_dot(v, 'slice'), _num(1)), then, else_), else_))
 					: ifBind(lhs, value.lhs, ifBind(rhs, value.rhs, then, else_), else_);
 			})
 			: id === 'nil' ? (({}) => {
