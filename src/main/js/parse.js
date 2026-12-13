@@ -821,9 +821,9 @@ let typesModule = () => {
 		return dump_(ll.empty(), v);
 	};
 
-	let tryBind;
+	let tryUnify;
 
-	tryBind = (p, a, b) => {
+	tryUnify = (p, a, b) => {
 		let lista = assumeList(a);
 		let listb = assumeList(b);
 		let refa = a.ref;
@@ -836,7 +836,7 @@ let typesModule = () => {
 			let olda = refs.get(refa);
 			let finalb = finalRef(b);
 			setRef(refa, finalb);
-			let r = tryBind(p, olda, finalb);
+			let r = tryUnify(p, olda, finalb);
 			(r === undefined ? undefined : setRef(refa, olda));
 			return r;
 		}()
@@ -844,7 +844,7 @@ let typesModule = () => {
 			let oldb = refs.get(refb);
 			let finala = finalRef(a);
 			setRef(refb, finala);
-			let r = tryBind(p, finala, oldb);
+			let r = tryUnify(p, finala, oldb);
 			(r === undefined ? undefined : setRef(refb, oldb));
 			return r;
 		}()
@@ -854,7 +854,7 @@ let typesModule = () => {
 			lista.length === listb.length ? function() {
 				let tryBindList;
 				tryBindList = i => i < lista.length ? function() {
-					let r = tryBind(`${p}[${i}]`, lista[i], listb[i]);
+					let r = tryUnify(`${p}[${i}]`, lista[i], listb[i]);
 					return r ?? tryBindList(i + 1);
 				}() : undefined;
 				return tryBindList(0);
@@ -868,7 +868,7 @@ let typesModule = () => {
 					setp(b, k, b_k);
 					return true;
 				}() ? undefined : p;
-				return s ?? tryBind(`${p}.${k}`, getp(a, k), b_k);
+				return s ?? tryUnify(`${p}.${k}`, getp(a, k), b_k);
 			}(), undefined);
 
 			let tbb = Object.keys(b).reduce((r, k) => r ?? function() {
@@ -878,20 +878,20 @@ let typesModule = () => {
 					setp(a, k, a_k);
 					return true;
 				}() ? undefined : p;
-				return s ?? tryBind(`${p}.${k}`, a_k, getp(b, k));
+				return s ?? tryUnify(`${p}.${k}`, a_k, getp(b, k));
 			}(), undefined);
 
 			return tba ?? tbb;
 		}();
 	};
 
-	let doBind_ = (msg, a, b) => {
-		let r = tryBind('', a, b);
+	let doUnify = (msg, a, b) => {
+		let r = tryUnify('', a, b);
 		(r === undefined || error(`in ${msg()}:\ncannot bind types between\nfr: ${dump(a)}\nto: ${dump(b)}\nerror: ${r}`));
 		return true;
 	};
 
-	let doBind = (ast, a, b) => doBind_(() => format(ast), a, b);
+	let unify = (ast, a, b) => doUnify(() => format(ast), a, b);
 
 	let cloneRef = v => {
 		let fromTos = new Map();
@@ -905,7 +905,7 @@ let typesModule = () => {
 				? (fromTos.has(ref) ? fromTos.get(ref) : function() {
 					let v1 = newRef();
 					fromTos.set(ref, v1);
-					doBind_(() => 'clone reference', v1, cloneRef_(refs.get(ref)));
+					doUnify(() => 'clone reference', v1, cloneRef_(refs.get(ref)));
 					return v1;
 				}())
 			: typeof v === 'object'
@@ -954,103 +954,103 @@ let typesModule = () => {
 	let inferDot = (ast, ts, field) => {
 		return false ? undefined
 		: field === 'charCodeAt' ? function() {
-			doBind(ast, ts, tyString);
+			unify(ast, ts, tyString);
 			return tyLambdaOf(tyNumber, tyNumber);
 		}()
 		: field === 'concat' ? function() {
 			let ta = tyArrayOf(newRef());
-			doBind(ast, ts, ta);
+			unify(ast, ts, ta);
 			return tyLambdaOf(ta, ta);
 		}()
 		: field === 'endsWith' ? function() {
-			doBind(ast, ts, tyString);
+			unify(ast, ts, tyString);
 			return tyLambdaOf(tyString, tyBoolean);
 		}()
 		: field === 'filter' ? function() {
 			let ti = newRef();
-			doBind(ast, ts, tyArrayOf(ti));
+			unify(ast, ts, tyArrayOf(ti));
 			return tyLambdaOf(tyLambdaOf(ti, tyBoolean), tyArrayOf(ti));
 		}()
 		: field === 'flatMap' ? function() {
 			let ti = newRef();
 			let to = newRef();
-			doBind(ast, ts, tyArrayOf(ti));
+			unify(ast, ts, tyArrayOf(ti));
 			return tyLambdaOf(tyLambdaOf(ti, tyArrayOf(to)), tyArrayOf(to));
 		}()
 		: field === 'includes' ? function() {
 			let te = newRef();
-			doBind(ast, ts, tyArrayOf(te));
+			unify(ast, ts, tyArrayOf(te));
 			return tyLambdaOf(te, tyBoolean);
 		}()
 		: field === 'indexOf' ? function() {
-			doBind(ast, ts, tyString);
+			unify(ast, ts, tyString);
 			return tyLambdaOf(tyPairOf(tyString, tyNumber), tyNumber);
 		}()
 		: field === 'join' ? function() {
-			doBind(ast, ts, tyArrayOf(tyString));
+			unify(ast, ts, tyArrayOf(tyString));
 			return tyLambdaOf(tyString, tyString);
 		}()
 		: field === 'length' ? function() {
-			doBind(ast, ts, tyArrayOf(newRef()));
+			unify(ast, ts, tyArrayOf(newRef()));
 			return tyNumber;
 		}()
 		: field === 'map' ? function() {
 			let ti = newRef();
 			let to = newRef();
-			doBind(ast, ts, tyArrayOf(ti));
+			unify(ast, ts, tyArrayOf(ti));
 			return tyLambdaOf(tyLambdaOf(ti, to), tyArrayOf(to));
 		}()
 		: field === 'pop' ? function() {
 			let te = newRef();
-			doBind(ast, ts, tyArrayOf(te));
+			unify(ast, ts, tyArrayOf(te));
 			return tyLambdaOf(tyVoid, te);
 		}()
 		: field === 'push' ? function() {
 			let te = newRef();
-			doBind(ast, ts, tyArrayOf(te));
+			unify(ast, ts, tyArrayOf(te));
 			return tyLambdaOf(te, tyVoid);
 		}()
 		: field === 'reduce' ? function() {
 			let te = newRef();
 			let tr = newRef();
 			let treducer = tyLambdaOf(tyPairOf(tr, te), tr);
-			doBind(ast, ts, tyArrayOf(te));
+			unify(ast, ts, tyArrayOf(te));
 			return tyLambdaOf(tyPairOf(treducer, tr), tr);
 		}()
 		: field === 'slice' ? function() {
 			let te = newRef();
 			let tl = tyArrayOf(te);
-			doBind(ast, ts, tl);
+			unify(ast, ts, tl);
 			return tyLambdaOf(tyPairOf(tyNumber, tyNumber), tl);
 		}()
 		: field === 'startsWith' ? function() {
-			doBind(ast, ts, tyString);
+			unify(ast, ts, tyString);
 			return tyLambdaOf(tyString, tyBoolean);
 		}()
 		: field === 'then' ? function() {
 			let ti = newRef();
 			let to = newRef();
-			doBind(ast, ts, tyPromiseOf(ti));
+			unify(ast, ts, tyPromiseOf(ti));
 			return tyLambdaOf(ti, tyPromiseOf(to));
 		}()
 		: field === 'toReversed' ? function() {
 			let tl = tyArrayOf(newRef());
-			doBind(ast, ts, tl);
+			unify(ast, ts, tl);
 			return tyLambdaOf(tyVoid, tl);
 		}()
 		: field === 'toString' ? function() {
-			doBind(ast, ts, newRef());
+			unify(ast, ts, newRef());
 			return tyLambdaOf(tyVoid, tyString);
 		}()
 		: field === 'trim' ? function() {
-			doBind(ast, ts, tyString);
+			unify(ast, ts, tyString);
 			return tyLambdaOf(tyVoid, tyString);
 		}()
 		: function() {
 			let kvs = {};
 			let tr = setp(kvs, field, newRef());
 			let to = tyStructOf(kvs);
-			doBind(ast, ts, to);
+			unify(ast, ts, to);
 			return function() {
 				let t = finalRef(tr);
 				return t.generic !== true ? t : cloneRef(t);
@@ -1067,40 +1067,40 @@ let typesModule = () => {
 
 		let inferCmpOp = ({ lhs, rhs }) => {
 			let t = newRef();
-			doBind(ast, infer(lhs), t);
-			doBind(ast, infer(rhs), t);
+			unify(ast, infer(lhs), t);
+			unify(ast, infer(rhs), t);
 			(false
-				|| tryBind('', t, tyNumber) === undefined
-				|| tryBind('', t, tyString) === undefined
+				|| tryUnify('', t, tyNumber) === undefined
+				|| tryUnify('', t, tyString) === undefined
 				|| error(`cannot compare values with type ${t}`));
 			return tyBoolean;
 		};
 
 		let inferEqOp = ({ lhs, rhs }) => {
-			doBind(ast, infer(lhs), infer(rhs));
+			unify(ast, infer(lhs), infer(rhs));
 			return tyBoolean;
 		};
 
 		let inferLogicalOp = ({ lhs, rhs }) => {
-			doBind(ast, infer(lhs), tyBoolean);
-			doBind(ast, infer(rhs), tyBoolean);
+			unify(ast, infer(lhs), tyBoolean);
+			unify(ast, infer(rhs), tyBoolean);
 			return tyBoolean;
 		};
 
 		let inferMathOp = ({ lhs, rhs }) => {
-			doBind(ast, infer(lhs), tyNumber);
-			doBind(ast, infer(rhs), tyNumber);
+			unify(ast, infer(lhs), tyNumber);
+			unify(ast, infer(rhs), tyNumber);
 			return tyNumber;
 		};
 
 		let f = false ? undefined
 		: id === 'add' ? (({ lhs, rhs }) => {
 			let t = newRef();
-			doBind(ast, infer(lhs), t);
-			doBind(ast, infer(rhs), t);
+			unify(ast, infer(lhs), t);
+			unify(ast, infer(rhs), t);
 			(false
-				|| tryBind('', t, tyNumber) === undefined
-				|| tryBind('', t, tyString) === undefined
+				|| tryUnify('', t, tyNumber) === undefined
+				|| tryUnify('', t, tyString) === undefined
 				|| error(`cannot add values with type ${dump(t)}`));
 			return t;
 		})
@@ -1113,7 +1113,7 @@ let typesModule = () => {
 			let te = infer(lhs);
 			let tp = infer(rhs);
 			let tr = newRef();
-			doBind(ast, te, tyLambdaOf(tp, tr));
+			unify(ast, te, tyLambdaOf(tp, tr));
 			return tr;
 		})
 		: id === 'assign' ? (({ bind, value, expr }) => function() {
@@ -1125,13 +1125,13 @@ let typesModule = () => {
 				e.message = `in assignment clause of ${format(bind)}\n${e.message}`;
 				throw e;
 			};
-			doBind(_assign(bind, value, _undefined), tbind, tvalue);
+			unify(_assign(bind, value, _undefined), tbind, tvalue);
 			return infer(expr);
 		}())
 		: id === 'await' ? (({ expr }) => {
 			let t = newRef();
 			return isAsync ? function() {
-				doBind(ast, infer(expr), tyPromiseOf(t));
+				unify(ast, infer(expr), tyPromiseOf(t));
 				return t;
 			}() : error(`await not inside async`);
 		})
@@ -1141,17 +1141,17 @@ let typesModule = () => {
 		: id === 'coal' ? (({ lhs, rhs }) => {
 			let tl = infer(lhs);
 			let tr = infer(rhs);
-			doBind(ast, tl, tr);
+			unify(ast, tl, tr);
 			return tr;
 		})
 		: id === 'cons' ? (({ lhs, rhs }) => {
 			let tl = tyArrayOf(infer(lhs));
-			doBind(ast, infer(rhs), tl);
+			unify(ast, infer(rhs), tl);
 			return tl;
 		})
 		: id === 'deref' ?(({ expr }) => {
 			let t = newRef();
-			doBind(ast, infer(expr), tyRefOf(t));
+			unify(ast, infer(expr), tyRefOf(t));
 			return t;
 		})
 		: id === 'div' ?
@@ -1177,14 +1177,14 @@ let typesModule = () => {
 			}();
 
 			let te = infer(else_);
-			doBind(ast, infer(if_), tyBoolean);
-			doBind(ast, tt, te);
+			unify(ast, infer(if_), tyBoolean);
+			unify(ast, tt, te);
 			return tt;
 		})
 		: id === 'index' ? (({ lhs, rhs }) => {
 			let t = newRef();
-			doBind(ast, infer(lhs), tyArrayOf(t));
-			doBind(ast, infer(rhs), tyNumber);
+			unify(ast, infer(lhs), tyArrayOf(t));
+			unify(ast, infer(rhs), tyNumber);
 			return t;
 		})
 		: id === 'lambda' ? (({ bind, expr }) => {
@@ -1204,7 +1204,7 @@ let typesModule = () => {
 			let vts2 = bindTypes(vts1, bindCapture);
 			let tc = inferType(vts, false, capture);
 			let tbc = inferType(vts2, false, bindCapture);
-			doBind(ast, tc, tbc);
+			unify(ast, tc, tbc);
 			let tb = inferType(vts2, false, bind);
 			let te = inferType(vts2, false, expr);
 			return tyLambdaOf(tb, te);
@@ -1224,7 +1224,7 @@ let typesModule = () => {
 					e.message = `in value clause of ${format(bind)}\n${e.message}`;
 					throw e;
 				};
-				doBind(_let(bind, value, undefined), tb, tv);
+				unify(_let(bind, value, undefined), tb, tv);
 				return inferType(vts1, isAsync, expr);
 			}();
 		})
@@ -1237,7 +1237,7 @@ let typesModule = () => {
 		: id === 'ne_' ?
 			inferEqOp
 		: id === 'neg' ? (({ expr }) => {
-			doBind(ast, infer(expr), tyNumber);
+			unify(ast, infer(expr), tyNumber);
 			return tyNumber;
 		})
 		: id === 'new' ? (({ clazz }) =>
@@ -1256,7 +1256,7 @@ let typesModule = () => {
 			tyArrayOf(newRef())
 		)
 		: id === 'not' ? (({ expr }) => {
-			doBind(ast, infer(expr), tyBoolean);
+			unify(ast, infer(expr), tyBoolean);
 			return tyBoolean;
 		})
 		: id === 'num' ? (({}) =>
@@ -1270,11 +1270,11 @@ let typesModule = () => {
 		: id === 'pget' ? (({ expr, index }) => {
 			let tl = newRef();
 			let tr = newRef();
-			doBind(ast, infer(expr), tyPairOf(tl, tr));
+			unify(ast, infer(expr), tyPairOf(tl, tr));
 			return index === 0 ? tl : tr;
 		})
 		: id === 'pos' ? (({ expr }) => {
-			doBind(ast, infer(expr), tyNumber);
+			unify(ast, infer(expr), tyNumber);
 			return tyNumber;
 		})
 		: id === 'ref' ? (({ expr }) =>
@@ -1308,14 +1308,14 @@ let typesModule = () => {
 				for (let i = 0; i < tuplen; i = i + 1) {
 				ts = vec.cons(i !== index ? newRef() : ti, ts);
 			};
-			doBind(ast, infer(expr), tyTupleOf(ts));
+			unify(ast, infer(expr), tyTupleOf(ts));
 			return ti;
 		})
 		: id === 'throw' ? (({}) =>
 			newRef()
 		)
 		: id === 'try' ? (({ lhs, rhs }) => {
-			doBind(ast, infer(rhs), newRef());
+			unify(ast, infer(rhs), newRef());
 			return infer(lhs);
 		})
 		: id === 'tuple' ? (({ values }) =>
@@ -1332,8 +1332,8 @@ let typesModule = () => {
 			return t.generic !== true ? t : cloneRef(t);
 		})
 		: id === 'while' ? (({ cond, loop, expr }) => {
-			doBind(ast, infer(cond), tyBoolean);
-			doBind(ast, infer(loop), newRef());
+			unify(ast, infer(cond), tyBoolean);
+			unify(ast, infer(loop), newRef());
 			return infer(expr);
 		})
 		: (({}) =>
