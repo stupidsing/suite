@@ -1303,11 +1303,8 @@ let typesModule = () => {
 		: id === 'sub' ?
 			inferMathOp
 		: id === 'tget' ? (({ expr, index, tuplen }) => {
-			let ts = vec.empty;
 			let ti = newRef();
-				for (let i = 0; i < tuplen; i = i + 1) {
-				ts = vec.cons(i !== index ? newRef() : ti, ts);
-			};
+			let ts = gen(tuplen).reduce((ts, i) => vec.cons(i !== index ? newRef() : ti, ts), vec.empty);
 			unify(ast, infer(expr), tyTupleOf(ts));
 			return ti;
 		})
