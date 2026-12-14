@@ -1051,10 +1051,8 @@ let typesModule = () => {
 			let tr = setp(kvs, field, newRef());
 			let to = tyStructOf(kvs);
 			unify(ast, ts, to);
-			return function() {
-				let t = finalRef(tr);
-				return t.generic !== true ? t : cloneRef(t);
-			}();
+			let t = finalRef(tr);
+			return t.generic !== true ? t : cloneRef(t);
 		}();
 	};
 
