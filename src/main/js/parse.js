@@ -2899,7 +2899,7 @@ return actual === expect
 		let pi;
 
 		let input = () => arg === undefined || arg === '-'
-			? require('fs').readFileSync(0, 'utf8')
+			? require('fs').readFileSync(__fake(0), 'utf8')
 			: require('fs').readFileSync(arg, 'utf8');
 
 		let program = () => {
