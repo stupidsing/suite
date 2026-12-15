@@ -1052,7 +1052,9 @@ let typesModule = () => {
 			let to = tyStructOf(kvs);
 			unify(ast, ts, to);
 			let t = finalRef(tr);
-			return t.generic !== true ? t : cloneRef(t);
+			return t.t === 'ref' && t.expr.generic ? cloneRef(t)
+			: t.generic ? cloneRef(t)
+			: t;
 		}();
 	};
 
@@ -1322,7 +1324,7 @@ let typesModule = () => {
 		)
 		: id === 'var' ? (({ vn }) => {
 			let t = finalRef(ll.findk(vts, vn));
-			return t.generic !== true ? t : cloneRef(t);
+			return t.generic ? cloneRef(t) : t;
 		})
 		: id === 'while' ? (({ cond, loop, expr }) => {
 			unify(ast, infer(cond), tyBoolean);
