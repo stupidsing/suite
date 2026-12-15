@@ -152,7 +152,7 @@ let _eq = (lhs, rhs) => ({ id: 'eq_', lhs, rhs });
 let _error = { id: 'new', clazz: 'Error' };
 let _fmt = expr => ({ id: 'fmt', expr });
 let _frame = (fs, ps, vn) => ({ id: 'frame', fs, ps, vn });
-let _if = (if_, then, else_) => ({ id: 'if', if_, then, else_ });
+let _if = (if_, then_, else_) => ({ id: 'if', if_, then_, else_ });
 let _index = (lhs, rhs) => ({ id: 'index', lhs, rhs });
 let _lambda = (bind, expr) => ({ id: 'lambda', bind, expr });
 let _lambdaAsync = (bind, expr) => ({ id: 'lambda-async', bind, expr });
@@ -477,9 +477,9 @@ let parserModule = () => {
 		: thenElse === undefined ? p(if_)
 		: thenElse.startsWith('?') ? p(program)
 		: function() {
-			let [then, else_] = splitl(thenElse, ':');
+			let [then_, else_] = splitl(thenElse, ':');
 
-			return _if(parse(if_), parse(then), parse(else_));
+			return _if(parse(if_), parse(then_), parse(else_));
 		}();
 	})
 	[0];
@@ -587,7 +587,7 @@ let rewrite = (rf, ast) => {
 	: id === 'eq_' ? (({ lhs, rhs }) => ({ id, lhs: rf(lhs), rhs: rf(rhs) }))
 	: id === 'fmt' ? (({ expr }) => ({ id, expr: rf(expr) }))
 	: id === 'frame' ? (({ fs, ps, vn }) => ast)
-	: id === 'if' ? (({ if_, then, else_ }) => ({ id, if_: rf(if_), then: rf(then), else_: rf(else_) }))
+	: id === 'if' ? (({ if_, then_, else_ }) => ({ id, if_: rf(if_), then_: rf(then_), else_: rf(else_) }))
 	: id === 'index' ? (({ lhs, rhs }) => ({ id, lhs: rf(lhs), rhs: rf(rhs) }))
 	: id === 'lambda' ? (({ bind, expr }) => ({ id, bind: rf(bind), expr: rf(expr) }))
 	: id === 'lambda-async' ? (({ bind, expr }) => ({ id, bind: rf(bind), expr: rf(expr) }))
@@ -715,7 +715,7 @@ let formatModule = () => {
 		: id === 'eq_' ? (({ lhs, rhs }) => `${fmt(lhs)} === ${fmt(rhs)}`)
 		: id === 'fmt' ? (({ expr }) => `fmt(${fmt(expr)})`)
 		: id === 'frame' ? (({ fs, ps, vn }) => `frame[${fs}][${ps}]`)
-		: id === 'if' ? (({ if_, then, else_ }) => `${fm(if_)} ? ${fmt(then)} : ${fmt(else_)}`)
+		: id === 'if' ? (({ if_, then_, else_ }) => `${fm(if_)} ? ${fmt(then_)} : ${fmt(else_)}`)
 		: id === 'index' ? (({ lhs, rhs }) => `${fmt(lhs)}[${format(rhs)}]`)
 		: id === 'lambda' ? (({ bind, expr }) => `${fmt(bind)} => ${fmt(expr)}`)
 		: id === 'lambda-async' ? (({ bind, expr }) => `async ${fmt(bind)} => ${fmt(expr)}`)
@@ -1166,10 +1166,10 @@ let typesModule = () => {
 		)
 		: id === 'frame' ?
 			error('BAD')
-		: id === 'if' ? (({ if_, then, else_ }) => {
+		: id === 'if' ? (({ if_, then_, else_ }) => {
 			let tt = function() {
 				try {
-					return infer(then);
+					return infer(then_);
 				} catch (e) {
 					e.message = `in then clause of ${format(if_)}\n${e.message}`;
 					throw e;
@@ -1445,18 +1445,18 @@ rewriteAsync = ast => {
 		reduceBinOp
 	: id === 'fmt' ?
 		reduceOp
-	: id === 'if' ? (({ if_, then, else_ }) => {
+	: id === 'if' ? (({ if_, then_, else_ }) => {
 		let pi = rewriteAsync(if_);
 		let i = unpromisify(pi);
 		let vi = i ?? _var(newDummy());
-		let pt = rewriteAsync(then);
+		let pt = rewriteAsync(then_);
 		let t = unpromisify(pt);
 		let pe = rewriteAsync(else_);
 		let e = unpromisify(pe);
 		return false ? undefined
-		: i !== undefined && t !== undefined && e !== undefined ? promisify({ id, if_: vi, then: t, else_: e })
-		: i !== undefined ? { id, if_: vi, then: pt, else_: pe }
-		: _then(pi, vi, { id, if_: vi, then: pt, else_: pe });
+		: i !== undefined && t !== undefined && e !== undefined ? promisify({ id, if_: vi, then_: t, else_: e })
+		: i !== undefined ? { id, if_: vi, then_: pt, else_: pe }
+		: _then(pi, vi, { id, if_: vi, then_: pt, else_: pe });
 	})
 	: id === 'lambda-async' ? (({ bind, expr }) =>
 		promisify(_lambda(bind, rewriteAsync(expr)))
@@ -1529,12 +1529,12 @@ let rewriteBind = () => {
 	let ifBindId = bindId => {
 		let ifBind;
 
-		ifBind = (bind, value, then, else_) => {
+		ifBind = (bind, value, then_, else_) => {
 			let { id } = bind;
 
 			let bindConstant = v => ast => false ? undefined
-				: bind.id !== value.id ? _if(_eq(bind, value), then, else_)
-				: assumeAny(v) === value.v ? then
+				: bind.id !== value.id ? _if(_eq(bind, value), then_, else_)
+				: assumeAny(v) === value.v ? then_
 				: else_;
 
 			let f = false ? undefined
@@ -1543,21 +1543,21 @@ let rewriteBind = () => {
 			: id === 'cons' ? (({ lhs, rhs }) => {
 				let v = _var(newDummy());
 				return id !== value.id
-					? _let(v, value, ifBind(lhs, _index(v, _num(0)), ifBind(rhs, _app(_dot(v, 'slice'), _num(1)), then, else_), else_))
-					: ifBind(lhs, value.lhs, ifBind(rhs, value.rhs, then, else_), else_);
+					? _let(v, value, ifBind(lhs, _index(v, _num(0)), ifBind(rhs, _app(_dot(v, 'slice'), _num(1)), then_, else_), else_))
+					: ifBind(lhs, value.lhs, ifBind(rhs, value.rhs, then_, else_), else_);
 			})
 			: id === 'nil' ? (({}) => {
 				return id !== value.id
-					? _if(_eq(_app(_dot(value, 'length'), _void), _num(0)), then, else_)
-					: then;
+					? _if(_eq(_app(_dot(value, 'length'), _void), _num(0)), then_, else_)
+					: then_;
 			})
 			: id === 'num' ?
 				bindConstant(bind.v)
 			: id === 'pair' ? (({ lhs, rhs }) => {
 				let v = _var(newDummy());
 				return id !== value.id
-					? _let(v, value, ifBind(lhs, _pget(v, 0), ifBind(rhs, _pget(v, 1), then, else_), else_))
-					: ifBind(lhs, value.lhs, ifBind(rhs, value.rhs, then, else_), else_);
+					? _let(v, value, ifBind(lhs, _pget(v, 0), ifBind(rhs, _pget(v, 1), then_, else_), else_))
+					: ifBind(lhs, value.lhs, ifBind(rhs, value.rhs, then_, else_), else_);
 			})
 			: id === 'str' ?
 				bindConstant(bind.v)
@@ -1566,7 +1566,7 @@ let rewriteBind = () => {
 				let getValue = k => value.kvs.filter(kv => kv.key === k)[0].value;
 				return _let(v, value, kvs.reduce(
 					(expr, kv) => ifBind(kv.value, id !== value.id ? _dot(v, kv.key) : getValue(kv.key), expr, else_),
-					then));
+					then_));
 			})
 			: id === 'tuple' ? (({ values }) => {
 				let v = _var(newDummy());
@@ -1578,10 +1578,10 @@ let rewriteBind = () => {
 						id !== value.id ? _tget(v, index, tuplen) : value.values[index],
 						expr,
 						else_),
-					then));
+					then_));
 			})
 			: id === 'var' ? (({ vn }) =>
-				({ id: bindId, bind, value, expr: then })
+				({ id: bindId, bind, value, expr: then_ })
 			)
 			:
 				error(`ifBindId(): cannot destructure ${format(bind)}`);
@@ -2017,7 +2017,7 @@ evaluate = vvs => {
 		: id === 'eq_' ? (({ lhs, rhs }) => assumeAny(ev_(lhs) === ev_(rhs)))
 		: id === 'fmt' ? (({ expr }) => assumeAny(`${ev_(expr)}`))
 		: id === 'frame' ? error('BAD')
-		: id === 'if' ? (({ if_, then, else_ }) => ev_(if_) ? ev_(then) : ev_(else_))
+		: id === 'if' ? (({ if_, then_, else_ }) => ev_(if_) ? ev_(then_) : ev_(else_))
 		: id === 'index' ? (({ lhs, rhs }) => ev_(lhs)[ev_(rhs)])
 		: id === 'lambda' ? (({ bind, expr }) => assumeAny(value => evaluate(ll.cons([bind.vn, value], vvs))(expr)))
 		: id === 'lambda-async' ? (({ bind, expr }) => error('BAD'))
@@ -2231,13 +2231,13 @@ generate = ast => {
 		{ id: 'frame-get-ref', fs, ps, vn },
 		{ id: 'deref' },
 	])
-	: id === 'if' ? (({ if_, then, else_ }) => {
+	: id === 'if' ? (({ if_, then_, else_ }) => {
 		let elseLabel = newDummy();
 		let fiLabel = newDummy();
 		return [
 			...generate(if_),
 			{ id: 'jump-false', label: elseLabel },
-			...generate(then),
+			...generate(then_),
 			{ id: 'jump', label: fiLabel },
 			{ id: ':', label: elseLabel },
 			...generate(else_),
