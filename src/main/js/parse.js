@@ -2507,7 +2507,7 @@ let interpret = opcodes => {
 			fpush([parameter]);
 		}()
 		: id === 'array-get' ?
-			interpretBinOp((a, b) => a[b])
+			interpretBinOp((array, index) => array[index])
 		: id === 'array-set' ? function() {
 			let value = rpop();
 			let index = rpop();
@@ -2564,7 +2564,7 @@ let interpret = opcodes => {
 		: id === 'label' ?
 			rpush(getp(indexByLabel, opcode.label))
 		: id === 'lambda-capture' ?
-			interpretBinOp((a, b) => ({ capture: a, label: b }))
+			interpretBinOp((capture, label) => ({ capture, label }))
 		: id === 'le_' ?
 			interpretBinOp((a, b) => a <= b)
 		: id === 'lt_' ?
@@ -2610,7 +2610,7 @@ let interpret = opcodes => {
 		: id === 'pair' ?
 			interpretBinOp((a, b) => [a, b])
 		: id === 'pair-get' ?
-			interpretBinOp((a, b) => a[b])
+			interpretBinOp((pair, index) => pair[index])
 		: id === 'pair-left' ?
 			rpush(rpop()[0])
 		: id === 'pair-right' ?
