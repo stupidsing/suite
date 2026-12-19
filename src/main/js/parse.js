@@ -2812,8 +2812,11 @@ let writeJs = opcodes => {
 			let array = rpop();
 			array[index] = value;
 		}`
-		: id === 'assign-ref' ?
-			writeJsBin('a[0] = b')
+		: id === 'assign-ref' ? `{
+			let value = rpop();
+			let ref = rpop();
+			ref[0] = value;
+		}`
 		: id === 'argv' ?
 			`rpush(['parse.js', ...argv,]);`
 		: id === 'bool' ?
