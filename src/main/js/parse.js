@@ -2788,8 +2788,6 @@ let writeJs = opcodes => {
 		let opcode = opcodes[ip];
 		let { id } = opcode;
 
-		ip = ip + 1;
-
 		let f = false ? undefined
 		: id === ':' ?
 			``
@@ -2837,7 +2835,7 @@ let writeJs = opcodes => {
 		: id === 'eq_' ?
 			writeJsBinOp('===')
 		: id === 'exit' ?
-			`ip = 1 / 0;`
+			`ip = 1 / 0; continue;`
 		: id === 'fmt' ?
 			'rpush(`${rpop()}`);'
 		: id === 'frame-alloc' ?
@@ -2857,7 +2855,7 @@ let writeJs = opcodes => {
 			continue;
 		`
 		: id === 'label' ?
-			`rpush(getp(indexByLabel, ${opcode.label}));`
+			`rpush(${getp(indexByLabel, opcode.label)});`
 		: id === 'lambda-capture' ?
 			writeJsBin(`{ capture: a, label: b }`)
 		: id === 'le_' ?
@@ -2897,7 +2895,7 @@ let writeJs = opcodes => {
 		: id === 'object-put' ? `{
 			let value = rpop();
 			let object = rpop();
-			setp(object, ${opcode.key}, value);
+			setp(object, ${JSON.stringify(opcode.key, undefined, '  ')}, value);
 			rpush(object);
 		}`
 		: id === 'or_' ?
@@ -3058,12 +3056,23 @@ let writeJs = opcodes => {
 		:
 			error(`unknown node ${id}`);
 
-		list.push(`case ${ip}:\n${f};`);
+		list.push(`case ${ip}:\n${f}`);
+
+		ip = ip + 1;
 	};
 
 	return `
 		let run = () => {
+			let argv = process.argv.slice(2, undefined);
 			let error = message => { throw new Error(message); };
+			let __fake = x => x;
+			let assumeAny = __fake;
+			let get0 = tuple => { let [a, b] = tuple; return a; };
+			let get1 = tuple => { let [a, b] = tuple; return b; };
+			let seti = (m, k, v) => { (0 <= k); __fake(m)[__fake(k)] = v; return v; };
+			let getp = (m, k) => { (k !== ''); return __fake(m)[__fake(k)]; };
+			let setp = (m, k, v) => { (k !== ''); __fake(m)[__fake(k)] = v; return v; };
+
 			let catchHandler = undefined;
 
 			let frames = [[],];
@@ -3081,6 +3090,7 @@ let writeJs = opcodes => {
 				switch (ip) {
 	` + list.join('\n') + `
 				};
+				ip = 2147483647;
 			};
 
 			return rstack.length !== 1 ? error('RSTACK RESIDUE')
@@ -3088,7 +3098,7 @@ let writeJs = opcodes => {
 			: rpop();
 		};
 
-		run();
+		console.log(run());
 	`;
 };
 
