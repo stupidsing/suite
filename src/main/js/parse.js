@@ -2599,12 +2599,11 @@ let interpret = opcodes => {
 			rpush({})
 		: id === 'object-get' ?
 			rpush(getp(rpop(), opcode.key))
-		: id === 'object-put' ? function() {
-			let value = rpop();
-			let object = rpop();
-			setp(object, opcode.key, value);
-			rpush(object);
-		}()
+		: id === 'object-put' ?
+			interpretBinOp((object, value) => {
+				setp(object, opcode.key, value);
+				return object;
+			})
 		: id === 'or_' ?
 			error('BAD')
 		: id === 'pair' ?
@@ -2749,11 +2748,8 @@ let interpret = opcodes => {
 			};
 			return undefined;
 		}()
-		: id === 'tuple-get' ? function() {
-			let index = rpop();
-			let tuple = rpop();
-			rpush(tuple[index]);
-		}()
+		: id === 'tuple-get' ?
+			interpretBinOp((tuple, index) => tuple[index])
 		: id === 'tuple-set' ? function() {
 			let value = rpop();
 			let index = rpop();
@@ -2771,6 +2767,329 @@ let interpret = opcodes => {
 	return rstack.length !== 1 ? error('RSTACK RESIDUE')
 	: frames.length !== 1 && frames[0].length !== 0 ? error('FRAME RESIDUE')
 	: rpop();
+};
+
+let writeJs = opcodes => {
+	let indexByLabel = {};
+
+	for (let i = 0; i < opcodes.length; i = i + 1) {
+		let { id, label } = opcodes[i];
+		(id === ':' ? setp(indexByLabel, label, i) : undefined);
+	};
+
+	let writeJsOp = op => `rpush(${op}rpop());`;
+	let writeJsBin = js => `{ let b = rpop(); let a = rpop(); rpush(${js}); }`;
+	let writeJsBinOp = op => writeJsBin(`a ${op} b`);
+
+	let ip = 0;
+	let list = [];
+
+	while (ip < opcodes.length) {
+		let opcode = opcodes[ip];
+		let { id } = opcode;
+
+		ip = ip + 1;
+
+		let f = false ? undefined
+		: id === ':' ?
+			``
+		: id === 'add' ?
+			writeJsBinOp('+')
+		: id === 'and' ?
+			error('BAD')
+		: id === 'app' ? `{
+			let parameter = rpop();
+			let lambda = rpop();
+			rpush(ip);
+			ip = lambda.label;
+			fcreate();
+			fpush([lambda.capture]);
+			fpush([parameter]);
+		}`
+		: id === 'array-get' ?
+			writeJsBin('a[b]')
+		: id === 'array-set' ? `{
+			let value = rpop();
+			let index = rpop();
+			let array = rpop();
+			array[index] = value;
+		}`
+		: id === 'assign-ref' ?
+			writeJsBin('a[0] = b')
+		: id === 'argv' ?
+			`rpush(['parse.js', ...argv,]);`
+		: id === 'bool' ?
+			`rpush(${opcode.b});`
+		: id === 'coal' ?
+			error('BAD')
+		: id === 'comment' ?
+			`\/\/ ${opcode.comment}`
+		: id === 'cons' ?
+			writeJsBin('[a, ...b,]')
+		: id === 'deref' ?
+			`rpush(rpop()[0])`
+		: id === 'discard' ?
+			`rpop();`
+		: id === 'div' ?
+			writeJsBinOp('/')
+		: id === 'dup' ?
+			`rpush(rstack[rstack.length - 1 - ${opcode.i}]);`
+		: id === 'eq_' ?
+			writeJsBinOp('===')
+		: id === 'exit' ?
+			`ip = 1 / 0;`
+		: id === 'fmt' ?
+			`rpush(\`\${rpop()}\`);`
+		: id === 'frame-alloc' ?
+			`fpush([undefined]);`
+		: id === 'frame-dealloc' ?
+			`fpop();`
+		: id === 'frame-get-ref' ?
+			`rpush(frames[frames.length - 1 - ${opcode.fs}][${opcode.ps}]);`
+		: id === 'frame-push' ?
+			`fpush([rpop()]);`
+		: id === 'jump' ? `
+			ip = getp(indexByLabel, ${opcode.label});
+			continue;
+		`
+		: id === 'jump-false' ? `
+			ip = rpop() ? ip : getp(indexByLabel, ${opcode.label});
+			continue;
+		`
+		: id === 'label' ?
+			`rpush(getp(indexByLabel, ${opcode.label}));`
+		: id === 'lambda-capture' ?
+			writeJsBin(`{ capture: a, label: b }`)
+		: id === 'le_' ?
+			writeJsBinOp('<=')
+		: id === 'lt_' ?
+			writeJsBinOp('<')
+		: id === 'map' ?
+			`rpush(new Map());`
+		: id === 'map-get' ?
+			writeJsBin('a.get(b)')
+		: id === 'map-has' ?
+			writeJsBin('a.has(b)')
+		: id === 'map-set' ? `{
+			let value = rpop();
+			let key = rpop();
+			let map = rpop();
+			map.set(key, value);
+		}`
+		: id === 'mul' ?
+			writeJsBinOp('*')
+		: id === 'mod' ?
+			writeJsBinOp('%')
+		: id === 'ne_' ?
+			writeJsBinOp('!==')
+		: id === 'neg' ?
+			writeJsOp('-')
+		: id === 'nil' ?
+			`rpush([]);`
+		: id === 'not' ?
+			`rpush(!rpop());`
+		: id === 'num' ?
+			`rpush(${opcode.i});`
+		: id === 'object' ?
+			`rpush({});`
+		: id === 'object-get' ?
+			`rpush(getp(rpop(), opcode.key));`
+		: id === 'object-put' ? `{
+			let value = rpop();
+			let object = rpop();
+			setp(object, ${opcode.key}, value);
+			rpush(object);
+		}`
+		: id === 'or_' ?
+			error('BAD')
+		: id === 'pair' ?
+			writeJsBin('[a, b]')
+		: id === 'pair-get' ?
+			writeJsBin('rpush(a[b])')
+		: id === 'pair-left' ?
+			writeJsOp('rpop()[0]')
+		: id === 'pair-right' ?
+			writeJsOp('rpop()[1]')
+		: id === 'pair-set' ? `{
+			let value = rpop();
+			let pair = rpop();
+			seti(pair, ${opcode.index}, value);
+		}`
+		: id === 'pos' ?
+			writeJsOp('+')
+		: id === 'return' ? `{
+			let rc = rpop();
+			fpop();
+			fpop();
+			fremove();
+			ip = rpop();
+			push(rc);
+		}`
+		: id === 'rotate' ? `{
+			let b = rpop();
+			let a = rpop();
+			rpush(b);
+			rpush(a);
+		}`
+		: id === 'service' && opcode.f === 1 && opcode.field === 'length' ?
+			`rpush(rpop().length);`
+		: id === 'service' && opcode.m === 1 && opcode.field === 'pop' ?
+			`rpush(rpop().pop());`
+		: id === 'service' && opcode.m === 1 && opcode.field === 'toReversed' ?
+			`rpush(rpop().toReversed());`
+		: id === 'service' && opcode.m === 1 && opcode.field === 'toString' ?
+			`rpush(rpop().toString());`
+		: id === 'service' && opcode.m === 1 && opcode.field === 'trim' ?
+			`rpush(rpop().trim());`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'charCodeAt' ? `{
+			let [a, b] = rpop();
+			rpush(a.charCodeAt(b));
+		}`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'concat' ? `{
+			let [a, b] = rpop();
+			rpush(a.concat(b));
+		}`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'endsWith' ? `{
+			let [a, b] = rpop();
+			rpush(a.endsWith(b));
+		}`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'includes' ? `{
+			let [a, b] = rpop();
+			rpush(a.includes(b));
+		}`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'indexOf' ? `{
+			let [a, b] = rpop();
+			rpush(a.indexOf(b));
+		}`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'join' ? `{
+			let [a, b] = rpop();
+			rpush(a.join(b));
+		}`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'push' ? `{
+			let [a, b] = rpop();
+			rpush(a.push(b));
+		}`
+		: id === 'service' && opcode.m === 2 && opcode.field === 'startsWith' ? `{
+			let [a, b] = rpop();
+			rpush(a.startsWith(b));
+		}`
+		: id === 'service' && opcode.m === 3 && opcode.field === 'slice' ? `{
+			let [a, [b, c]] = rpop();
+			rpush(a.slice(b, c));
+		}`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'JSON.parse' ?
+			`rpush(JSON.parse(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.entries' ?
+			`rpush(Object.entries(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.fromEntries' ?
+			`rpush(Object.fromEntries(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.keys' ?
+			`rpush(Object.keys(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'Promise.reject' ?
+			`rpush(Promise.reject(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'Promise.resolve' ?
+			`rpush(Promise.resolve(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'console.error' ?
+			`rpush(console.error(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'console.log' ?
+			`rpush(console.log(rpop()));`
+		: id === 'service' && opcode.n === 1 && opcode.service === 'require' ?
+			`rpush(require(rpop()));`
+		: id === 'service' && opcode.n === 2 && opcode.service === 'Object.groupBy' ? `{
+			let [a, b] = rpop();
+			rpush(Object.groupBy(a, b));
+		}`
+		: id === 'service' && opcode.n === 2 && opcode.service === 'require("fs").readFileSync' ? `{
+			let [a, b] = rpop();
+			rpush(require('fs').readFileSync(a, b));
+		}`
+		: id === 'service' && opcode.n === 2 && opcode.service === 'require("util").inspect' ? `{
+			let [a, b] = rpop();
+			rpush(require('util').inspect(a, b));
+		}`
+		: id === 'service' && opcode.n === 3 && opcode.service === 'JSON.stringify' ? `{
+			let [a, [b, c]] = rpop();
+			rpush(JSON.stringify(a, b, c));
+		}`
+		: id === 'str' ?
+			`rpush(${JSON.stringify(opcode.v, undefined, '  ')});`
+		: id === 'sub' ?
+			writeJsBinOp('-')
+		: id === 'throw' ? `{
+			let thrown = rpop();
+			if (catchHandler !== undefined) {
+				let { label, fl, fsl, rsl } = catchHandler;
+				ip = label ?? error(\`THROWN \${rpop()}\`);
+				while (fsl < frames.length) { fremove(); };
+				while (fl < frames[frames.length - 1].length) { fpop(); };
+				while (rsl < rstack.length) { rpop(); };
+				catchHandler = rpop();
+				rpush(thrown);
+			} else {
+				error(thrown);
+			}
+		}`
+		: id === 'try-pop' ?
+			`catchHandler = rpop();`
+		: id === 'try-push' ? `{
+			let label = rpop();
+			rpush(catchHandler);
+			catchHandler = {
+				label,
+				fl: frames[frames.length - 1].length,
+				fsl: frames.length,
+				rsl: rstack.length,
+			};
+		}`
+		: id === 'tuple-get' ?
+			writeJsBin('a[b]')
+		: id === 'tuple-set' ? `{
+			let value = rpop();
+			let index = rpop();
+			let tuple = rpop();
+			seti(tuple, index, value);
+		}`
+		: id === 'typeof' ?
+			writeJsOp('typeof ')
+		: id === 'undefined' ?
+			`rpush(undefined);`
+		: id === 'var' ?
+			error('BAD')
+		:
+			error(`unknown node ${id}`);
+
+		list.push(`case ${ip}:\n${f.join('\n')};`);
+	};
+
+	return `
+		let run = () => {
+			let error = message => { throw new Error(message); };
+			let catchHandler = undefined;
+
+			let frames = [[],];
+			let fcreate = () => frames.push([]);
+			let fremove = () => frames.pop();
+			let fpush = v => frames[frames.length - 1].push(v);
+			let fpop = () => frames[frames.length - 1].pop();
+
+			let rstack = [];
+			let rpush = v => rstack.push(v);
+			let rpop = () => assumeAny(rstack.pop());
+			let ip = 0;
+
+			while (ip < ${opcodes.length}) {
+				switch (ip) {
+	` + list.join('\n') + `
+				};
+			};
+
+			return rstack.length !== 1 ? error('RSTACK RESIDUE')
+			: frames.length !== 1 && frames[0].length !== 0 ? error('FRAME RESIDUE')
+			: rpop();
+		};
+
+		run();
+	`;
 };
 
 let types = typesModule();
