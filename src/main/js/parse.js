@@ -2839,7 +2839,7 @@ let writeJs = opcodes => {
 		: id === 'exit' ?
 			`ip = 1 / 0;`
 		: id === 'fmt' ?
-			`rpush(\`\${rpop()}\`);`
+			'rpush(`${rpop()}`);'
 		: id === 'frame-alloc' ?
 			`fpush([undefined]);`
 		: id === 'frame-dealloc' ?
@@ -3019,7 +3019,7 @@ let writeJs = opcodes => {
 			let thrown = rpop();
 			if (catchHandler !== undefined) {
 				let { label, fl, fsl, rsl } = catchHandler;
-				ip = label ?? error(\`THROWN \${rpop()}\`);
+				ip = label ?? error('THROWN ' + rpop());
 				while (fsl < frames.length) { fremove(); };
 				while (fl < frames[frames.length - 1].length) { fpop(); };
 				while (rsl < rstack.length) { rpop(); };
@@ -3058,7 +3058,7 @@ let writeJs = opcodes => {
 		:
 			error(`unknown node ${id}`);
 
-		list.push(`case ${ip}:\n${f.join('\n')};`);
+		list.push(`case ${ip}:\n${f};`);
 	};
 
 	return `
@@ -3150,7 +3150,6 @@ let processGenerate = ast => {
 		{ f: 'stringify', n: 3 },
 	]))
 	.map(ast => addObjectOfFunctions(ast, 'Object', [
-		{ f: 'assign', n: 1 },
 		{ f: 'entries', n: 1 },
 		{ f: 'fromEntries', n: 1 },
 		{ f: 'groupBy', n: 2 },
@@ -3202,11 +3201,12 @@ let expect = stringify(
 return actual === expect
 ? function() {
 	try {
-		let prog;
+		let pi;
+		let pj;
+		let pg;
 		let pp;
 		let pr;
-		let pg;
-		let pi;
+		let prog;
 
 		let input = () => arg === undefined || arg === '-'
 			? require('fs').readFileSync(__fake(0), 'utf8')
@@ -3219,9 +3219,10 @@ return actual === expect
 
 		let ast0 = () => { pp = pp ?? parseAstType(program()); return pp.ast; };
 		let ast1 = () => { pr = pr ?? processRewrite(ast0()); return pr.ast; };
-		let opcodes = () => { pg = pg ?? processGenerate(ast1()); return pg; };
 		let type = () => { pp = pp ?? parseAstType(program()); return pp.type; };
 		let type1 = () => { pi = pi ?? types.infer(ast1()); return pi; };
+		let opcodes = () => { pg = pg ?? processGenerate(ast1()); return pg; };
+		let js = () => { pj = pj ?? writeJs(opcodes()); return pj; };
 
 		env.AST
 			? console.error(`ast :: ${stringify(ast1())}`)
@@ -3271,6 +3272,10 @@ return actual === expect
 			console.error(`env :: ${stringify(process.env)}`);
 			return true;
 		}();
+
+		env.WRITEJS
+			? console.error(`write-js :: ${js()}`)
+			: undefined;
 
 		return true;
 	} catch (e) { return console.error(e); }
