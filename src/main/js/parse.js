@@ -1703,7 +1703,7 @@ let rewriteIntrinsics = ast => {
 		return false ? undefined
 		: id === 'app' && lhs.id === 'dot' && ['filter', 'flatMap', 'map', 'reduce',].includes(lhs.field) ?
 			_app(_var(`$${lhs.field}`), _pair(rewriteIntrinsics_(lhs.expr), rewriteIntrinsics_(rhs)))
-		: id === 'app' && lhs.id === 'dot' && lhs.expr.id === 'var' && lhs.expr.vn === 'Object' && ['groupBy',].includes(lhs.field) ?
+		: id === 'app' && lhs.id === 'dot' && lhs.expr.id === 'var' && lhs.expr.vn === 'Object' && ['fromEntries', 'groupBy',].includes(lhs.field) ?
 			_app(_var(`$${lhs.field}`), rewriteIntrinsics_(rhs))
 		:
 			rewrite(rewriteIntrinsics_, ast);
@@ -1731,6 +1731,18 @@ let rewriteIntrinsics = ast => {
 				for (let j = 0; j < list.length; j = j + 1) {
 					out.push(list[j]);
 				};
+			};
+			return out;
+		}
+	`)), ast))
+	.map(ast => _let(_var('$fromEntries'), rewriteBind_(parser.parse(`
+		es => {
+			let out = {};
+			for (let i = 0; i < es.length; i = i + 1) {
+				let e = es[i];
+				let k = e[0];
+				let v = e[1];
+				_tmp_setp(out, k, v);
 			};
 			return out;
 		}
@@ -1912,7 +1924,6 @@ let evaluateVvs =
 		})],
 		['Object', assumeAny({
 			entries: unwrap1(Object.entries),
-			fromEntries: unwrap1(Object.fromEntries),
 			keys: unwrap1(Object.keys),
 		})],
 		['Promise', assumeAny({
@@ -2684,8 +2695,6 @@ let interpret = opcodes => {
 			rpush(JSON.parse(rpop()))
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.entries' ?
 			rpush(Object.entries(rpop()))
-		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.fromEntries' ?
-			rpush(Object.fromEntries(rpop()))
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.keys' ?
 			rpush(Object.keys(rpop()))
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Promise.reject' ?
@@ -2980,8 +2989,6 @@ let writeJs = opcodes => {
 			`rpush(JSON.parse(rpop()));`
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.entries' ?
 			`rpush(Object.entries(rpop()));`
-		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.fromEntries' ?
-			`rpush(Object.fromEntries(rpop()));`
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.keys' ?
 			`rpush(Object.keys(rpop()));`
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Promise.reject' ?
