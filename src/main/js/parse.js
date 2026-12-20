@@ -2830,7 +2830,7 @@ let writeJs = opcodes => {
 		: id === 'cons' ?
 			writeJsBin('[a, ...b,]')
 		: id === 'deref' ?
-			`rpush(rpop()[0])`
+			`rpush(rpop()[0]);`
 		: id === 'discard' ?
 			`rpop();`
 		: id === 'div' ?
@@ -3063,7 +3063,7 @@ let writeJs = opcodes => {
 		:
 			error(`unknown node ${id}`);
 
-		list.push(`case ${ip}:\n${f}`);
+		list.push(`case ${ip}: ${f}`);
 
 		ip = ip1;
 	};
