@@ -1703,7 +1703,7 @@ let rewriteIntrinsics = ast => {
 		return false ? undefined
 		: id === 'app' && lhs.id === 'dot' && ['filter', 'flatMap', 'map', 'reduce',].includes(lhs.field) ?
 			_app(_var(`$${lhs.field}`), _pair(rewriteIntrinsics_(lhs.expr), rewriteIntrinsics_(rhs)))
-		: id === 'app' && lhs.id === 'dot' && lhs.expr.id === 'var' && lhs.expr.vn === 'Object' && ['fromEntries', 'groupBy',].includes(lhs.field) ?
+		: id === 'app' && lhs.id === 'dot' && lhs.expr.id === 'var' && lhs.expr.vn === 'Object' && ['entries', 'fromEntries', 'groupBy',].includes(lhs.field) ?
 			_app(_var(`$${lhs.field}`), rewriteIntrinsics_(rhs))
 		:
 			rewrite(rewriteIntrinsics_, ast);
@@ -1713,6 +1713,18 @@ let rewriteIntrinsics = ast => {
 
 	return [ast,]
 	.map(rewriteIntrinsics_)
+	.map(ast => _let(_var('$entries'), rewriteBind_(parser.parse(`
+		m => {
+			let ks = Object.keys(m);
+			let es = [];
+			for (let i = 0; i < ks.length; i = i + 1) {
+				let k = ks[i];
+				let v = _tmp_getp(m, k);
+				es.push([k, v]);
+			};
+			return es;
+		}
+	`)), ast))
 	.map(ast => _let(_var('$filter'), rewriteBind_(parser.parse(`
 		(es, pred) => {
 			let out = [];
@@ -3166,7 +3178,6 @@ let processGenerate = ast => {
 	]))
 	.map(ast => addObjectOfFunctions(ast, 'Object', [
 		{ f: 'entries', n: 1 },
-		{ f: 'fromEntries', n: 1 },
 		{ f: 'keys', n: 1 },
 	]))
 	.map(ast => addObjectOfFunctions(ast, 'Promise', [
