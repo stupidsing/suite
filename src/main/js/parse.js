@@ -2924,7 +2924,7 @@ let writeJs = opcodes => {
 		: id === 'pair' ?
 			writeJsBin('[a, b]')
 		: id === 'pair-get' ?
-			writeJsBin('rpush(a[b])')
+			writeJsBin('a[b]')
 		: id === 'pair-left' ?
 			writeJsOp('rpop()[0]')
 		: id === 'pair-right' ?
