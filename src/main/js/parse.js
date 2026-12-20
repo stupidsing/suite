@@ -2787,6 +2787,7 @@ let writeJs = opcodes => {
 	while (ip < opcodes.length) {
 		let opcode = opcodes[ip];
 		let { id } = opcode;
+		let ip1 = ip + 1;
 
 		let f = false ? undefined
 		: id === ':' ?
@@ -2798,11 +2799,12 @@ let writeJs = opcodes => {
 		: id === 'app' ? `{
 			let parameter = rpop();
 			let lambda = rpop();
-			rpush(ip);
+			rpush(${ip1});
 			ip = lambda.label;
 			fcreate();
 			fpush([lambda.capture]);
 			fpush([parameter]);
+			continue;
 		}`
 		: id === 'array-get' ?
 			writeJsBin('a[b]')
@@ -2850,11 +2852,11 @@ let writeJs = opcodes => {
 		: id === 'frame-push' ?
 			`fpush([rpop()]);`
 		: id === 'jump' ? `
-			ip = getp(indexByLabel, ${opcode.label});
+			ip = ${getp(indexByLabel, opcode.label)};
 			continue;
 		`
 		: id === 'jump-false' ? `
-			ip = rpop() ? ip : getp(indexByLabel, ${opcode.label});
+			ip = rpop() ? ${ip1} : ${getp(indexByLabel, opcode.label)};
 			continue;
 		`
 		: id === 'label' ?
@@ -2894,7 +2896,7 @@ let writeJs = opcodes => {
 		: id === 'object' ?
 			`rpush({});`
 		: id === 'object-get' ?
-			`rpush(getp(rpop(), opcode.key));`
+			`rpush(getp(rpop(), ${JSON.stringify(opcode.key, undefined, '  ')}));`
 		: id === 'object-put' ? `{
 			let value = rpop();
 			let object = rpop();
@@ -2924,7 +2926,8 @@ let writeJs = opcodes => {
 			fpop();
 			fremove();
 			ip = rpop();
-			push(rc);
+			rpush(rc);
+			continue;
 		}`
 		: id === 'rotate' ? `{
 			let b = rpop();
@@ -3026,6 +3029,7 @@ let writeJs = opcodes => {
 				while (rsl < rstack.length) { rpop(); };
 				catchHandler = rpop();
 				rpush(thrown);
+				continue;
 			} else {
 				error(thrown);
 			}
@@ -3061,7 +3065,7 @@ let writeJs = opcodes => {
 
 		list.push(`case ${ip}:\n${f}`);
 
-		ip = ip + 1;
+		ip = ip1;
 	};
 
 	return `
