@@ -1913,7 +1913,6 @@ let evaluateVvs =
 		['Object', assumeAny({
 			entries: unwrap1(Object.entries),
 			fromEntries: unwrap1(Object.fromEntries),
-			groupBy: unwrap2(Object.groupBy),
 			keys: unwrap1(Object.keys),
 		})],
 		['Promise', assumeAny({
@@ -2699,10 +2698,6 @@ let interpret = opcodes => {
 			rpush(console.log(rpop()))
 		: id === 'service' && opcode.n === 1 && opcode.service === 'require' ?
 			rpush(require(rpop()))
-		: id === 'service' && opcode.n === 2 && opcode.service === 'Object.groupBy' ? function() {
-			let [a, b] = rpop();
-			rpush(Object.groupBy(a, b));
-		}()
 		: id === 'service' && opcode.n === 2 && opcode.service === 'require("fs").readFileSync' ? function() {
 			let [a, b] = rpop();
 			rpush(require('fs').readFileSync(a, b));
@@ -2999,10 +2994,6 @@ let writeJs = opcodes => {
 			`rpush(console.log(rpop()));`
 		: id === 'service' && opcode.n === 1 && opcode.service === 'require' ?
 			`rpush(require(rpop()));`
-		: id === 'service' && opcode.n === 2 && opcode.service === 'Object.groupBy' ? `{
-			let [a, b] = rpop();
-			rpush(Object.groupBy(a, b));
-		}`
 		: id === 'service' && opcode.n === 2 && opcode.service === 'require("fs").readFileSync' ? `{
 			let [a, b] = rpop();
 			rpush(require('fs').readFileSync(a, b));
@@ -3169,7 +3160,6 @@ let processGenerate = ast => {
 	.map(ast => addObjectOfFunctions(ast, 'Object', [
 		{ f: 'entries', n: 1 },
 		{ f: 'fromEntries', n: 1 },
-		{ f: 'groupBy', n: 2 },
 		{ f: 'keys', n: 1 },
 	]))
 	.map(ast => addObjectOfFunctions(ast, 'Promise', [
