@@ -2906,7 +2906,7 @@ let writeJs = opcodes => {
 		: id === 'nil' ?
 			`rpush([]);`
 		: id === 'not' ?
-			`rpush(!rpop());`
+			writeJsOp('!')
 		: id === 'num' ?
 			`rpush(${opcode.i});`
 		: id === 'object' ?
@@ -2926,9 +2926,9 @@ let writeJs = opcodes => {
 		: id === 'pair-get' ?
 			writeJsBin('a[b]')
 		: id === 'pair-left' ?
-			writeJsOp('rpop()[0]')
+			`rpush(rpop()[0])`
 		: id === 'pair-right' ?
-			writeJsOp('rpop()[1]')
+			`rpush(rpop()[1])`
 		: id === 'pair-set' ? `{
 			let value = rpop();
 			let pair = rpop();
