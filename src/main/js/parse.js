@@ -1948,7 +1948,6 @@ let evaluateVvs =
 		})],
 		['process', assumeAny({
 			argv: ['parse.js', ...argv,],
-			env: process.env,
 		})],
 		['require', assumeAny(path => false ? undefined
 			: path === 'fs' ? { readFileSync: unwrap2(require('fs').readFileSync) }
@@ -2024,6 +2023,7 @@ evaluate = vvs => {
 			: field === 'charCodeAt' ? assumeAny(p => assumeAny(object).charCodeAt(p))
 			: field === 'concat' ? assumeAny(p => assumeAny(object).concat(p))
 			: field === 'endsWith' ? assumeAny(p => assumeAny(object).endsWith(p))
+			: field === 'env' && expr.id === 'var' && expr.vn === 'process' ? assumeAny(process.env)
 			: field === 'includes' ? assumeAny(p => assumeAny(object).includes(p))
 			: field === 'indexOf' ? assumeAny(p => assumeAny(object).indexOf(p))
 			: field === 'join' ? assumeAny(p => assumeAny(object).join(p))
@@ -2703,6 +2703,10 @@ let interpret = opcodes => {
 			let [a, [b, c]] = rpop();
 			return rpush(a.slice(b, c));
 		}()
+		: id === 'service' && opcode.n === 0 && opcode.service === 'process.env' ? function() {
+			rpop();
+			rpush(process.env);
+		}()
 		: id === 'service' && opcode.n === 1 && opcode.service === 'JSON.parse' ?
 			rpush(JSON.parse(rpop()))
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.entries' ?
@@ -2997,6 +3001,8 @@ let writeJs = opcodes => {
 			let [a, [b, c]] = rpop();
 			rpush(a.slice(b, c));
 		}`
+		: id === 'service' && opcode.n === 0 && opcode.service === 'process.env' ?
+			`rpop(); rpush(process.env);`
 		: id === 'service' && opcode.n === 1 && opcode.service === 'JSON.parse' ?
 			`rpush(JSON.parse(rpop()));`
 		: id === 'service' && opcode.n === 1 && opcode.service === 'Object.entries' ?
@@ -3191,7 +3197,7 @@ let processGenerate = ast => {
 	.map(ast => add(ast, 'fs_readFileSync', proxy(2, 'require("fs").readFileSync')))
 	.map(ast => add(ast, 'process', _struct([
 		{ key: 'argv', value: _segment([{ id: 'argv' },]) },
-		{ key: 'env', value: _struct(Object.entries(process.env).map(([key, v]) => ({ key, value: _str(v) }))) },
+		{ key: 'env', value: _app(proxy(0, 'process.env'), _void) },
 	])))
 	.map(ast => add(ast, 'require', proxy(1, 'require')))
 	.map(ast => add(ast, 'util_inspect', proxy(2, 'require("util").inspect')))
