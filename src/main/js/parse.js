@@ -2743,7 +2743,7 @@ let interpret = opcodes => {
 			let thrown = rpop();
 			return catchHandler !== undefined ? function() {
 				let { label, fl, fsl, rsl } = catchHandler;
-				ip = label ?? error(`THROWN ${rpop()}`);
+				ip = label ?? error(`THROWN ${thrown}`);
 				while (fsl < frames.length) { fremove(); };
 				while (fl < frames[frames.length - 1].length) { fpop(); };
 				while (rsl < rstack.length) { rpop(); };
@@ -3039,7 +3039,7 @@ let writeJs = opcodes => {
 			let thrown = rpop();
 			if (catchHandler !== undefined) {
 				let { label, fl, fsl, rsl } = catchHandler;
-				ip = label ?? error('THROWN ' + rpop());
+				ip = label ?? error('THROWN ' + thrown);
 				while (fsl < frames.length) { fremove(); };
 				while (fl < frames[frames.length - 1].length) { fpop(); };
 				while (rsl < rstack.length) { rpop(); };
